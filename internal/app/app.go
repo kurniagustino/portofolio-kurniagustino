@@ -1,6 +1,7 @@
 package app
 
 import (
+	"embed"
 	"log"
 	"net/http"
 	"os"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/csrf"
+	"github.com/gofiber/fiber/v2/middleware/filesystem"
 	"github.com/gofiber/fiber/v2/middleware/helmet"
 	"github.com/gofiber/fiber/v2/middleware/limiter"
 	"github.com/gofiber/fiber/v2/middleware/recover"
@@ -20,10 +22,14 @@ import (
 
 // SetupApp builds the Fiber application: database connection (including
 // AutoMigrate), middleware, static files, routes and the 404 handler.
-// It is shared by the local server (main.go, app.Listen) and the Vercel
-// serverless entry point (api/index.go, adaptor.FiberApp).
+// It is shared by the local server (main.go, app.Listen).
 // It must only be called once per process/container.
-func SetupApp() *fiber.App {
+//
+// publicFS/staticFS are the embedded asset trees (package main). They
+// MUST be embedded, not served from disk: on Vercel the server binary
+// runs with a working directory that is not the project root, so
+// app.Static("./static") 404s every asset and pages render unstyled.
+func SetupApp(publicFS, staticFS embed.FS) *fiber.App {
 	database.Connect()
 
 	if os.Getenv("JWT_SECRET") == "" {
@@ -53,11 +59,18 @@ func SetupApp() *fiber.App {
 		ReferrerPolicy:     "strict-origin-when-cross-origin",
 	}))
 
-	// Serve static and media files from disk. /media is gitignored and
-	// only exists locally once an upload has happened.
-	app.Static("/public", "./public")
+	// Serve static files from the embedded filesystem (see SetupApp
+	// doc: disk paths do not resolve on Vercel). /media stays on disk:
+	// it only exists locally once an upload has happened.
+	app.Use("/public", filesystem.New(filesystem.Config{
+		Root:       http.FS(publicFS),
+		PathPrefix: "public",
+	}))
+	app.Use("/static", filesystem.New(filesystem.Config{
+		Root:       http.FS(staticFS),
+		PathPrefix: "static",
+	}))
 	app.Static("/media", "./media")
-	app.Static("/static", "./static")
 
 	// Public Routes
 	app.Get("/", handlers.Home)

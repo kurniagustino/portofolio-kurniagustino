@@ -7,7 +7,7 @@ import (
 )
 
 func main() {
-	application := app.SetupApp()
+	application := app.SetupApp(publicFS, staticFS)
 
 	// Determine port for Vercel or local
 	port := os.Getenv("PORT")
