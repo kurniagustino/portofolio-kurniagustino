@@ -53,10 +53,8 @@ func SetupApp() *fiber.App {
 		ReferrerPolicy:     "strict-origin-when-cross-origin",
 	}))
 
-	// Serve static and media files from disk. On Vercel the public/ and
-	// static/ trees are included in the function bundle via vercel.json
-	// (functions.includeFiles); /media is gitignored and only exists
-	// locally once an upload has happened.
+	// Serve static and media files from disk. /media is gitignored and
+	// only exists locally once an upload has happened.
 	app.Static("/public", "./public")
 	app.Static("/media", "./media")
 	app.Static("/static", "./static")

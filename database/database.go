@@ -32,15 +32,30 @@ func Connect() {
 	}
 	fmt.Println("Database connection successfully opened")
 
+	// Migrasi skema dijalankan di background, BUKAN sinkron di sini.
+	// Alasannya: AutoMigrate 10 model ke TiDB Singapore butuh puluhan
+	// detik (tiap query information_schema ~450ms dari region Vercel AS),
+	// sementara Vercel mematikan server yang tidak mulai listen dalam
+	// 30 detik — itulah penyebab 500 FUNCTION_INVOCATION_FAILED di
+	// deployment ("server did not start listening within 30s"). Tabel
+	// sudah ada dari migrasi sebelumnya, jadi request tetap bisa
+	// dilayani selama migrasi background berjalan.
+	go migrateSchema()
+}
+
+// migrateSchema menjalankan AutoMigrate + backfill di background.
+// Sengaja tidak memakai log.Fatal di sini: kegagalan migrasi tidak
+// boleh mematikan server yang sudah listen.
+func migrateSchema() {
 	// Migrate the schema (otomatis buat tabel jika belum ada)
 	importedModels := []interface{}{
 		&models.BlogPost{}, &models.Project{}, &models.ProjectImage{}, &models.Admin{},
 		&models.SiteSetting{}, &models.MenuLink{}, &models.ContactMessage{},
 		&models.Experience{}, &models.Credential{}, &models.Testimonial{},
 	}
-	err = DB.AutoMigrate(importedModels...)
-	if err != nil {
-		log.Fatal("Failed to migrate database:", err)
+	if err := DB.AutoMigrate(importedModels...); err != nil {
+		log.Println("Failed to migrate database:", err)
+		return
 	}
 	fmt.Println("Database migrated")
 
